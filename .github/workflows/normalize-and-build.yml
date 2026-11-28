@@ -1,0 +1,42 @@
+name: Normalize and build
+on:
+  push:
+    branches:
+      - main
+permissions:
+  contents: write
+jobs:
+  normalize:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Normalize literal line escapes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for name in ['app/layout.tsx','app/page.tsx','app/globals.css','tailwind.config.ts','next-env.d.ts']:
+              p = Path(name)
+              if p.exists():
+                  s = p.read_text()
+                  s = s.replace(chr(92) + 'n', chr(10))
+                  if name == 'app/layout.tsx':
+                      if "import type {ReactNode} from 'react';" not in s:
+                          s = s.replace("import type {Metadata} from 'next';", "import type {Metadata} from 'next';" + chr(10) + "import type {ReactNode} from 'react';")
+                      s = s.replace('children}:{children:React.ReactNode}', 'children}:{children:ReactNode}')
+                  p.write_text(s)
+          PY
+      - name: Install and build
+        run: npm install --no-audit --no-fund && npm run build
+      - name: Commit repaired source
+        run: |
+          rm -f .github/workflows/normalize-and-build.yml
+          git config user.name 'Hostinger Agent'
+          git config user.email 'agent@hostinger.com'
+          git add -A
+          git commit -m 'fix: normalize Next.js source and verify build'
+          git push origin main
