@@ -1,0 +1,1 @@
+import type {Config} from 'tailwindcss';\nconst config:Config={content:['./app/**/*.{js,ts,jsx,tsx,mdx}'],theme:{extend:{colors:{rosebrand:'#d94f91',plum:'#4b3158'}}},plugins:[]};export default config;
