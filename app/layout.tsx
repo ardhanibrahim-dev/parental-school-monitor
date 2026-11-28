@@ -1,0 +1,1 @@
+import './globals.css';\nimport type {Metadata} from 'next';\nexport const metadata:Metadata={title:'Parental School Monitor',description:'Ruang tumbuh bersama untuk sekolah dan orang tua'};\nexport default function RootLayout({children}:{children:React.ReactNode}){return <html lang="id"><body>{children}</body></html>}
