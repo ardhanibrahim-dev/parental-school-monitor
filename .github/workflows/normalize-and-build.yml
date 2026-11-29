@@ -1,8 +1,9 @@
 name: Build and Deploy to GitHub Pages
 
-on:
+"on":
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -27,67 +28,55 @@ jobs:
           node-version: 20
           cache: npm
 
-      - name: Normalize and repair source
+      - name: Repair source formatting
         shell: bash
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
+          find app -type f \( -name '*.tsx' -o -name '*.ts' -o -name '*.css' \) -exec perl -0pi -e 's/\\\\n/\n/g' {} +
+          find . -maxdepth 1 -type f \( -name '*.mjs' -o -name '*.json' \) -exec perl -0pi -e 's/\\\\n/\n/g' {} +
+          cat > app/layout.tsx <<'EOF'
+          import './globals.css';
+          import type { Metadata } from 'next';
+          import type { ReactNode } from 'react';
 
-          source_files = [
-              Path('app/page.tsx'), Path('app/globals.css'), Path('postcss.config.mjs'),
-              Path('tailwind.config.ts'), Path('tsconfig.json'), Path('package.json')
-          ]
-          for path in source_files:
-              if path.exists():
-                  text = path.read_text(encoding='utf-8')
-                  text = text.replace(chr(92) + 'n', chr(10))
-                  path.write_text(text, encoding='utf-8')
+          export const metadata: Metadata = {
+            title: 'PARENTAL SCHOOL MONITOR | DOKTERJOHN MANTAPJIWA',
+            description: 'Dashboard monitoring perkembangan siswa untuk sekolah dan orang tua.',
+          };
 
-          Path('app/layout.tsx').write_text('''import './globals.css';
-import type { Metadata } from 'next';
-import type { ReactNode } from 'react';
+          export default function RootLayout({ children }: { children: ReactNode }) {
+            return (
+              <html lang="id">
+                <body>
+                  <header className="border-b border-pink-100 bg-white/90 px-4 py-3 shadow-sm">
+                    <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold tracking-[0.2em] text-rose-600">YOUTUBE</span>
+                      <span className="text-sm font-black tracking-[0.18em] text-slate-900">DOKTERJOHN</span>
+                      <span className="text-xs font-bold tracking-[0.2em] text-purple-700">MANTAPJIWA</span>
+                    </div>
+                  </header>
+                  {children}
+                </body>
+              </html>
+            );
+          }
+          EOF
+          cat > next.config.mjs <<'EOF'
+          const nextConfig = {
+            output: 'export',
+            trailingSlash: true,
+            images: { unoptimized: true },
+            basePath: process.env.GITHUB_ACTIONS ? '/parental-school-monitor' : '',
+            assetPrefix: process.env.GITHUB_ACTIONS ? '/parental-school-monitor/' : '',
+            reactStrictMode: true,
+          };
 
-export const metadata: Metadata = {
-  title: 'PARENTAL SCHOOL MONITOR | DOKTERJOHN MANTAPJIWA',
-  description: 'Dashboard monitoring perkembangan siswa untuk sekolah dan orang tua.',
-};
-
-export default function RootLayout({ children }: { children: ReactNode }) {
-  return (
-    <html lang="id">
-      <body>
-        <header className="border-b border-pink-100 bg-white/90 px-4 py-3 shadow-sm">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold tracking-[0.2em] text-rose-600">YOUTUBE</span>
-            <span className="text-sm font-black tracking-[0.18em] text-slate-900">DOKTERJOHN</span>
-            <span className="text-xs font-bold tracking-[0.2em] text-purple-700">MANTAPJIWA</span>
-          </div>
-        </header>
-        {children}
-      </body>
-    </html>
-  );
-}
-''', encoding='utf-8')
-
-          Path('next.config.mjs').write_text('''const nextConfig = {
-  output: 'export',
-  trailingSlash: true,
-  images: { unoptimized: true },
-  basePath: process.env.GITHUB_ACTIONS ? '/parental-school-monitor' : '',
-  assetPrefix: process.env.GITHUB_ACTIONS ? '/parental-school-monitor/' : '',
-  reactStrictMode: true,
-};
-
-export default nextConfig;
-''', encoding='utf-8')
-          PY
-
+          export default nextConfig;
+          EOF
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet; then
-            git add app package.json next.config.mjs postcss.config.mjs tailwind.config.ts tsconfig.json
-            git commit -m "fix: repair source formatting and GitHub Pages configuration"
+          git add app next.config.mjs package.json postcss.config.mjs tailwind.config.ts tsconfig.json
+          if ! git diff --cached --quiet; then
+            git commit -m "fix: repair source and static Pages configuration"
             git push origin HEAD:main
           fi
 
@@ -106,5 +95,4 @@ export default nextConfig;
           path: ./out
 
       - name: Deploy to Pages
-        id: deployment
         uses: actions/deploy-pages@v4
