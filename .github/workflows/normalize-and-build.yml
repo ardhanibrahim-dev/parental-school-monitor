@@ -1,38 +1,75 @@
-name: Normalize and build
+name: Build and Deploy to GitHub Pages
+
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  normalize:
+  build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Normalize literal line escapes
+          cache: npm
+
+      - name: Normalize and repair source
+        shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          for name in ['app/layout.tsx','app/page.tsx','app/globals.css','tailwind.config.ts','next-env.d.ts']:
-              p = Path(name)
-              if p.exists():
-                  s = p.read_text()
-                  s = s.replace(chr(92) + 'n', chr(10))
-                  if name == 'app/layout.tsx':
-                      if "import type {ReactNode} from 'react';" not in s:
-                          s = s.replace("import type {Metadata} from 'next';", "import type {Metadata} from 'next';" + chr(10) + "import type {ReactNode} from 'react';")
-                      s = s.replace('children}:{children:React.ReactNode}', 'children}:{children:ReactNode}')
-                  p.write_text(s)
+
+          source_files = [
+              Path('app/page.tsx'), Path('app/globals.css'), Path('postcss.config.mjs'),
+              Path('tailwind.config.ts'), Path('tsconfig.json'), Path('package.json')
+          ]
+          for path in source_files:
+              if path.exists():
+                  text = path.read_text(encoding='utf-8')
+                  text = text.replace('\\\\n', '\\n')
+                  path.write_text(text, encoding='utf-8')
+
+          Path('app/layout.tsx').write_text('''import './globals.css';\nimport type { Metadata } from 'next';\nimport type { ReactNode } from 'react';\n\nexport const metadata: Metadata = {\n  title: 'PARENTAL SCHOOL MONITOR | DOKTERJOHN MANTAPJIWA',\n  description: 'Dashboard monitoring perkembangan siswa untuk sekolah dan orang tua.',\n};\n\nexport default function RootLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang="id">\n      <body>\n        <header className="border-b border-pink-100 bg-white/90 px-4 py-3 shadow-sm">\n          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">\n            <span className="text-xs font-bold tracking-[0.2em] text-rose-600">YOUTUBE</span>\n            <span className="text-sm font-black tracking-[0.18em] text-slate-900">DOKTERJOHN</span>\n            <span className="text-xs font-bold tracking-[0.2em] text-purple-700">MANTAPJIWA</span>\n          </div>\n        </header>\n        {children}\n      </body>\n    </html>\n  );\n}\n''', encoding='utf-8')
+
+          Path('next.config.mjs').write_text('''const nextConfig = {\n  output: 'export',\n  trailingSlash: true,\n  images: { unoptimized: true },\n  basePath: process.env.GITHUB_ACTIONS ? '/parental-school-monitor' : '',\n  assetPrefix: process.env.GITHUB_ACTIONS ? '/parental-school-monitor/' : '',\n  reactStrictMode: true,\n};\n\nexport default nextConfig;\n''', encoding='utf-8')
           PY
-      - name: Install and build
-        run: npm install --no-audit --no-fund && npm run build
-      - name: Commit repaired source
-        run: |
-          rm -f .github/workflows/normalize-and-build.yml
-          git config user.name 'Hostinger Agent'
-          git config user.email 'agent@hostinger.com'
-          git add -A
-          git commit -m 'fix: normalize Next.js source and verify build'
-          git push origin main
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git add app package.json next.config.mjs postcss.config.mjs tailwind.config.ts tsconfig.json
+            git commit -m "fix: repair source formatting and GitHub Pages configuration"
+            git push origin HEAD:main
+          fi
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build static export
+        run: npm run build
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./out
+
+      - name: Deploy to Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
